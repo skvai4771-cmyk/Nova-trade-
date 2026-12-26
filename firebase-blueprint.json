@@ -1,0 +1,259 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account record with language, referral metadata, and status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "Verified account email (PII)" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "role": { "type": "string", "enum": ["trader", "admin"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "referralCode": { "type": "string" },
+        "referredBy": { "type": "string" },
+        "preferredLanguage": { "type": "string", "enum": ["en", "bn"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "role", "status", "referralCode", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "TraderProfile": {
+      "title": "TraderProfile",
+      "description": "Public trader stats without PII for rankings and leaderboard.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "totalTrades": { "type": "integer" },
+        "wins": { "type": "integer" },
+        "losses": { "type": "integer" },
+        "winRate": { "type": "number" },
+        "totalIncome": { "type": "number" },
+        "totalLoss": { "type": "number" },
+        "netProfit": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "totalTrades", "wins", "losses", "winRate", "totalIncome", "totalLoss", "netProfit", "createdAt", "updatedAt"]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "Demo wallet and gated real-money wallet record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "demoBalance": { "type": "number" },
+        "demoDepositedTotal": { "type": "number" },
+        "demoResetCount": { "type": "integer" },
+        "realBalance": { "type": "number" },
+        "realTradingEnabled": { "type": "boolean" },
+        "currency": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "demoBalance", "demoDepositedTotal", "demoResetCount", "realBalance", "realTradingEnabled", "currency", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable wallet ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "walletType": { "type": "string", "enum": ["DEMO", "REAL"] },
+        "txType": { "type": "string", "enum": ["DEMO_RESET", "DEMO_DEPOSIT", "TRADE_STAKE", "TRADE_PAYOUT", "TOURNAMENT_CREDIT"] },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["COMPLETED", "DISABLED_PENDING_LEGAL"] },
+        "note": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "walletType", "txType", "amount", "status", "note", "idempotencyKey", "createdAt", "updatedAt"]
+    },
+    "Trade": {
+      "title": "Trade",
+      "description": "Binary options demo trade with opening, expiration, and settlement.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "tradeCode": { "type": "string" },
+        "assetSymbol": { "type": "string" },
+        "direction": { "type": "string", "enum": ["BUY", "SELL"] },
+        "amount": { "type": "number" },
+        "payoutPct": { "type": "integer" },
+        "entryPrice": { "type": "number" },
+        "exitPrice": { "type": "number" },
+        "durationSeconds": { "type": "integer" },
+        "openedAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["OPEN", "SETTLED"] },
+        "result": { "type": "string", "enum": ["PENDING", "WIN", "LOSS", "TIE"] },
+        "profitLoss": { "type": "number" },
+        "marketMode": { "type": "string", "enum": ["LIVE_CRYPTO", "DEMO_FEED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "tradeCode", "assetSymbol", "direction", "amount", "payoutPct", "entryPrice", "exitPrice", "durationSeconds", "openedAtMs", "expiresAtMs", "status", "result", "profitLoss", "marketMode", "createdAt", "updatedAt"]
+    },
+    "TradeHistory": {
+      "title": "TradeHistory",
+      "description": "Immutable archive of settled demo trades.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "tradeCode": { "type": "string" },
+        "assetSymbol": { "type": "string" },
+        "direction": { "type": "string", "enum": ["BUY", "SELL"] },
+        "amount": { "type": "number" },
+        "payoutPct": { "type": "integer" },
+        "entryPrice": { "type": "number" },
+        "exitPrice": { "type": "number" },
+        "durationSeconds": { "type": "integer" },
+        "result": { "type": "string", "enum": ["WIN", "LOSS", "TIE"] },
+        "profitLoss": { "type": "number" },
+        "marketMode": { "type": "string", "enum": ["LIVE_CRYPTO", "DEMO_FEED"] },
+        "openedAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "tradeCode", "assetSymbol", "direction", "amount", "payoutPct", "entryPrice", "exitPrice", "durationSeconds", "result", "profitLoss", "marketMode", "openedAtMs", "expiresAtMs", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Period-scoped ranking record for a real authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "period": { "type": "string", "enum": ["DAILY", "WEEKLY", "MONTHLY", "ALL_TIME"] },
+        "netProfit": { "type": "number" },
+        "winRate": { "type": "number" },
+        "totalTrades": { "type": "integer" },
+        "wins": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "period", "netProfit", "winRate", "totalTrades", "wins", "createdAt", "updatedAt"]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Demo-credit trading competition.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "period": { "type": "string", "enum": ["DAILY", "WEEKLY", "MONTHLY"] },
+        "prizeCredits": { "type": "number" },
+        "entryCredits": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "UPCOMING", "COMPLETED"] },
+        "realMoneyEnabled": { "type": "boolean" },
+        "startsAtMs": { "type": "integer" },
+        "endsAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "titleBn", "period", "prizeCredits", "entryCredits", "status", "realMoneyEnabled", "startsAtMs", "endsAtMs", "createdAt", "updatedAt"]
+    },
+    "TournamentEntry": {
+      "title": "TournamentEntry",
+      "description": "Participant registration inside a tournament.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "score": { "type": "number" },
+        "tradesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "score", "tradesCount", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User notification center record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "message": { "type": "string" },
+        "messageBn": { "type": "string" },
+        "category": { "type": "string", "enum": ["TRADE", "WALLET", "TOURNAMENT", "SYSTEM"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "titleBn", "message", "messageBn", "category", "read", "createdAt", "updatedAt"]
+    },
+    "TradingAsset": {
+      "title": "TradingAsset",
+      "description": "Configurable tradable asset definition.",
+      "type": "object",
+      "properties": {
+        "symbol": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["FOREX", "CRYPTO"] },
+        "payoutPct": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "feedSource": { "type": "string", "enum": ["LIVE_CRYPTO", "DEMO_FEED"] },
+        "minAmount": { "type": "number" },
+        "maxAmount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["symbol", "name", "category", "payoutPct", "enabled", "feedSource", "minAmount", "maxAmount", "createdAt", "updatedAt"]
+    },
+    "AdminSettings": {
+      "title": "AdminSettings",
+      "description": "Transparent platform configuration and disclosed revenue streams.",
+      "type": "object",
+      "properties": {
+        "realTradingEnabled": { "type": "boolean" },
+        "minDurationSeconds": { "type": "integer" },
+        "defaultDemoBalance": { "type": "number" },
+        "serviceFeePct": { "type": "number" },
+        "subscriptionRevenueBdt": { "type": "number" },
+        "adRevenueBdt": { "type": "number" },
+        "sponsorshipRevenueBdt": { "type": "number" },
+        "maintenanceMode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["realTradingEnabled", "minDurationSeconds", "defaultDemoBalance", "serviceFeePct", "subscriptionRevenueBdt", "adRevenueBdt", "sponsorshipRevenueBdt", "maintenanceMode", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only operational audit trail.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "action": { "type": "string" },
+        "targetType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "targetType", "targetId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "UserAccount", "description": "Private user account records" },
+    "/profiles/{userId}": { "schema": "TraderProfile", "description": "Public trader stats without PII" },
+    "/wallets/{userId}": { "schema": "Wallet", "description": "Demo wallet and disabled real wallet" },
+    "/transactions/{txId}": { "schema": "WalletTransaction", "description": "Immutable wallet transactions" },
+    "/trades/{tradeId}": { "schema": "Trade", "description": "Open and settled demo trades" },
+    "/trade_history/{historyId}": { "schema": "TradeHistory", "description": "Settled trade archive" },
+    "/leaderboard/{entryId}": { "schema": "LeaderboardEntry", "description": "Period leaderboard entries" },
+    "/tournaments/{tournamentId}": { "schema": "Tournament", "description": "Demo-credit tournaments" },
+    "/tournaments/{tournamentId}/entries/{userId}": { "schema": "TournamentEntry", "description": "Tournament registrations" },
+    "/notifications/{notifId}": { "schema": "NotificationItem", "description": "User notification center" },
+    "/assets/{assetId}": { "schema": "TradingAsset", "description": "Asset payout and feed configuration" },
+    "/admin_settings/{settingId}": { "schema": "AdminSettings", "description": "Platform config and revenue reporting" },
+    "/audit_logs/{logId}": { "schema": "AuditLog", "description": "Append-only audit trail" }
+  }
+}

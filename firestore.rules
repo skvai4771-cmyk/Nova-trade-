@@ -1,0 +1,458 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedBootstrapAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'skvai4771@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedBootstrapAdmin() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        isValidOptionalString(data, 'email', 254) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        isValidOptionalString(data, 'photoUrl', 500) &&
+        data.role in ['trader', 'admin'] &&
+        data.status in ['active', 'suspended'] &&
+        data.referralCode is string && data.referralCode.size() >= 4 && data.referralCode.size() <= 24 &&
+        isValidOptionalString(data, 'referredBy', 24) &&
+        data.preferredLanguage in ['en', 'bn'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTraderProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        isValidOptionalString(data, 'photoUrl', 500) &&
+        data.totalTrades is int && data.totalTrades >= 0 && data.totalTrades <= 1000000 &&
+        data.wins is int && data.wins >= 0 && data.wins <= data.totalTrades &&
+        data.losses is int && data.losses >= 0 && data.losses <= data.totalTrades &&
+        data.winRate is number && data.winRate >= 0 && data.winRate <= 100 &&
+        data.totalIncome is number && data.totalIncome >= 0 && data.totalIncome <= 1000000000 &&
+        data.totalLoss is number && data.totalLoss >= 0 && data.totalLoss <= 1000000000 &&
+        data.netProfit is number && data.netProfit >= -1000000000 && data.netProfit <= 1000000000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWallet(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.demoBalance is number && data.demoBalance >= 0 && data.demoBalance <= 100000000 &&
+        data.demoDepositedTotal is number && data.demoDepositedTotal >= 0 && data.demoDepositedTotal <= 100000000 &&
+        data.demoResetCount is int && data.demoResetCount >= 0 && data.demoResetCount <= 100000 &&
+        data.realBalance is number && data.realBalance == 0 &&
+        data.realTradingEnabled == false &&
+        data.currency is string && data.currency == 'BDT' &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWalletTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.walletType in ['DEMO', 'REAL'] &&
+        data.txType in ['DEMO_RESET', 'DEMO_DEPOSIT', 'TRADE_STAKE', 'TRADE_PAYOUT', 'TOURNAMENT_CREDIT'] &&
+        data.amount is number && data.amount >= -10000000 && data.amount <= 10000000 &&
+        data.status in ['COMPLETED', 'DISABLED_PENDING_LEGAL'] &&
+        data.note is string && data.note.size() <= 200 &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 4 && data.idempotencyKey.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTrade(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.tradeCode is string && data.tradeCode.size() >= 4 && data.tradeCode.size() <= 32 &&
+        data.assetSymbol is string && data.assetSymbol.size() >= 3 && data.assetSymbol.size() <= 16 &&
+        data.direction in ['BUY', 'SELL'] &&
+        data.amount is number && data.amount >= 10 && data.amount <= 50000 &&
+        data.payoutPct is int && data.payoutPct >= 50 && data.payoutPct <= 95 &&
+        data.entryPrice is number && data.entryPrice > 0 &&
+        data.exitPrice is number && data.exitPrice >= 0 &&
+        data.durationSeconds is int && data.durationSeconds >= 5 && data.durationSeconds <= 3600 &&
+        data.openedAtMs is int && data.openedAtMs > 0 &&
+        data.expiresAtMs is int && data.expiresAtMs >= data.openedAtMs + 5000 &&
+        data.status in ['OPEN', 'SETTLED'] &&
+        data.result in ['PENDING', 'WIN', 'LOSS', 'TIE'] &&
+        data.profitLoss is number && data.profitLoss >= -50000 && data.profitLoss <= 50000 &&
+        data.marketMode in ['LIVE_CRYPTO', 'DEMO_FEED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTradeHistory(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.tradeCode is string && data.tradeCode.size() >= 4 && data.tradeCode.size() <= 32 &&
+        data.assetSymbol is string && data.assetSymbol.size() >= 3 && data.assetSymbol.size() <= 16 &&
+        data.direction in ['BUY', 'SELL'] &&
+        data.amount is number && data.amount >= 10 && data.amount <= 50000 &&
+        data.payoutPct is int && data.payoutPct >= 50 && data.payoutPct <= 95 &&
+        data.entryPrice is number && data.entryPrice > 0 &&
+        data.exitPrice is number && data.exitPrice > 0 &&
+        data.durationSeconds is int && data.durationSeconds >= 5 && data.durationSeconds <= 3600 &&
+        data.result in ['WIN', 'LOSS', 'TIE'] &&
+        data.profitLoss is number && data.profitLoss >= -50000 && data.profitLoss <= 50000 &&
+        data.marketMode in ['LIVE_CRYPTO', 'DEMO_FEED'] &&
+        data.openedAtMs is int && data.openedAtMs > 0 &&
+        data.expiresAtMs is int && data.expiresAtMs >= data.openedAtMs + 5000 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        isValidOptionalString(data, 'photoUrl', 500) &&
+        data.period in ['DAILY', 'WEEKLY', 'MONTHLY', 'ALL_TIME'] &&
+        data.netProfit is number && data.netProfit >= -1000000000 && data.netProfit <= 1000000000 &&
+        data.winRate is number && data.winRate >= 0 && data.winRate <= 100 &&
+        data.totalTrades is int && data.totalTrades >= 0 && data.totalTrades <= 1000000 &&
+        data.wins is int && data.wins >= 0 && data.wins <= data.totalTrades &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTournament(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+        data.titleBn is string && data.titleBn.size() >= 1 && data.titleBn.size() <= 120 &&
+        data.period in ['DAILY', 'WEEKLY', 'MONTHLY'] &&
+        data.prizeCredits is number && data.prizeCredits >= 0 && data.prizeCredits <= 100000000 &&
+        data.entryCredits is number && data.entryCredits >= 0 && data.entryCredits <= 1000000 &&
+        data.status in ['ACTIVE', 'UPCOMING', 'COMPLETED'] &&
+        data.realMoneyEnabled == false &&
+        data.startsAtMs is int && data.startsAtMs > 0 &&
+        data.endsAtMs is int && data.endsAtMs > data.startsAtMs &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTournamentEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        isValidOptionalString(data, 'photoUrl', 500) &&
+        data.score is number && data.score >= -100000000 && data.score <= 100000000 &&
+        data.tradesCount is int && data.tradesCount >= 0 && data.tradesCount <= 1000000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.titleBn is string && data.titleBn.size() >= 1 && data.titleBn.size() <= 160 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+        data.messageBn is string && data.messageBn.size() >= 1 && data.messageBn.size() <= 600 &&
+        data.category in ['TRADE', 'WALLET', 'TOURNAMENT', 'SYSTEM'] &&
+        data.read is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAsset(data) {
+      return data.symbol is string && data.symbol.size() >= 3 && data.symbol.size() <= 16 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
+        data.category in ['FOREX', 'CRYPTO'] &&
+        data.payoutPct is int && data.payoutPct >= 50 && data.payoutPct <= 95 &&
+        data.enabled is bool &&
+        data.feedSource in ['LIVE_CRYPTO', 'DEMO_FEED'] &&
+        data.minAmount is number && data.minAmount >= 1 &&
+        data.maxAmount is number && data.maxAmount >= data.minAmount &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminSettings(data) {
+      return data.realTradingEnabled == false &&
+        data.minDurationSeconds is int && data.minDurationSeconds >= 5 && data.minDurationSeconds <= 300 &&
+        data.defaultDemoBalance is number && data.defaultDemoBalance >= 1000 && data.defaultDemoBalance <= 1000000 &&
+        data.serviceFeePct is number && data.serviceFeePct >= 0 && data.serviceFeePct <= 25 &&
+        data.subscriptionRevenueBdt is number && data.subscriptionRevenueBdt >= 0 &&
+        data.adRevenueBdt is number && data.adRevenueBdt >= 0 &&
+        data.sponsorshipRevenueBdt is number && data.sponsorshipRevenueBdt >= 0 &&
+        data.maintenanceMode is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+        data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 40 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTIONS ---
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().role == 'trader' &&
+        incoming().status == 'active' &&
+        incoming().keys().hasAll(['userId', 'displayName', 'role', 'status', 'referralCode', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'email', 'displayName', 'photoUrl', 'role', 'status', 'referralCode', 'referredBy', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        isValidUserAccount(incoming());
+      allow update: if isValidId(userId) && isSignedIn() && isValidUserAccount(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'preferredLanguage', 'referredBy', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /profiles/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'totalTrades', 'wins', 'losses', 'winRate', 'totalIncome', 'totalLoss', 'netProfit', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'totalTrades', 'wins', 'losses', 'winRate', 'totalIncome', 'totalLoss', 'netProfit', 'createdAt', 'updatedAt']) &&
+        isValidTraderProfile(incoming());
+      allow update: if isValidId(userId) && isOwner(userId) &&
+        isValidTraderProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'totalTrades', 'wins', 'losses', 'winRate', 'totalIncome', 'totalLoss', 'netProfit', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /wallets/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().demoBalance == 10000 &&
+        incoming().keys().hasAll(['userId', 'demoBalance', 'demoDepositedTotal', 'demoResetCount', 'realBalance', 'realTradingEnabled', 'currency', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'demoBalance', 'demoDepositedTotal', 'demoResetCount', 'realBalance', 'realTradingEnabled', 'currency', 'createdAt', 'updatedAt']) &&
+        isValidWallet(incoming());
+      allow update: if isValidId(userId) && isOwner(userId) &&
+        isValidWallet(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().realBalance == existing().realBalance &&
+        incoming().realTradingEnabled == false &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['demoBalance', 'demoDepositedTotal', 'demoResetCount', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(txId) && isSignedIn() &&
+        incoming().userId == request.auth.uid &&
+        incoming().walletType == 'DEMO' &&
+        incoming().status == 'COMPLETED' &&
+        incoming().keys().hasAll(['userId', 'walletType', 'txType', 'amount', 'status', 'note', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'walletType', 'txType', 'amount', 'status', 'note', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+        isValidWalletTransaction(incoming());
+      allow update, delete: if false;
+    }
+
+    match /trades/{tradeId} {
+      allow get: if isValidId(tradeId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(tradeId) && isSignedIn() &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'OPEN' &&
+        incoming().result == 'PENDING' &&
+        incoming().profitLoss == 0 &&
+        incoming().keys().hasAll(['userId', 'tradeCode', 'assetSymbol', 'direction', 'amount', 'payoutPct', 'entryPrice', 'exitPrice', 'durationSeconds', 'openedAtMs', 'expiresAtMs', 'status', 'result', 'profitLoss', 'marketMode', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'tradeCode', 'assetSymbol', 'direction', 'amount', 'payoutPct', 'entryPrice', 'exitPrice', 'durationSeconds', 'openedAtMs', 'expiresAtMs', 'status', 'result', 'profitLoss', 'marketMode', 'createdAt', 'updatedAt']) &&
+        isValidTrade(incoming());
+      // Terminal state locking: once SETTLED, nobody (not even admin) can rewrite outcome!
+      allow update: if isValidId(tradeId) && isOwner(existing().userId) &&
+        existing().status == 'OPEN' &&
+        isValidTrade(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().tradeCode == existing().tradeCode &&
+        incoming().assetSymbol == existing().assetSymbol &&
+        incoming().direction == existing().direction &&
+        incoming().amount == existing().amount &&
+        incoming().payoutPct == existing().payoutPct &&
+        incoming().entryPrice == existing().entryPrice &&
+        incoming().durationSeconds == existing().durationSeconds &&
+        incoming().openedAtMs == existing().openedAtMs &&
+        incoming().expiresAtMs == existing().expiresAtMs &&
+        incoming().marketMode == existing().marketMode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().status == 'SETTLED' &&
+        incoming().result in ['WIN', 'LOSS', 'TIE'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['exitPrice', 'status', 'result', 'profitLoss', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /trade_history/{historyId} {
+      allow get: if isValidId(historyId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(historyId) && isSignedIn() &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'tradeCode', 'assetSymbol', 'direction', 'amount', 'payoutPct', 'entryPrice', 'exitPrice', 'durationSeconds', 'result', 'profitLoss', 'marketMode', 'openedAtMs', 'expiresAtMs', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'tradeCode', 'assetSymbol', 'direction', 'amount', 'payoutPct', 'entryPrice', 'exitPrice', 'durationSeconds', 'result', 'profitLoss', 'marketMode', 'openedAtMs', 'expiresAtMs', 'createdAt']) &&
+        isValidTradeHistory(incoming());
+      allow update, delete: if false;
+    }
+
+    match /leaderboard/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(entryId) && isSignedIn() &&
+        incoming().userId == request.auth.uid &&
+        entryId == incoming().period + '_' + request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'period', 'netProfit', 'winRate', 'totalTrades', 'wins', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'period', 'netProfit', 'winRate', 'totalTrades', 'wins', 'createdAt', 'updatedAt']) &&
+        isValidLeaderboardEntry(incoming());
+      allow update: if isValidId(entryId) && isSignedIn() &&
+        isValidLeaderboardEntry(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().period == existing().period &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'netProfit', 'winRate', 'totalTrades', 'wins', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /tournaments/{tournamentId} {
+      allow get: if isValidId(tournamentId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(tournamentId) && isAdmin() &&
+        incoming().realMoneyEnabled == false &&
+        incoming().keys().hasAll(['title', 'titleBn', 'period', 'prizeCredits', 'entryCredits', 'status', 'realMoneyEnabled', 'startsAtMs', 'endsAtMs', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'titleBn', 'period', 'prizeCredits', 'entryCredits', 'status', 'realMoneyEnabled', 'startsAtMs', 'endsAtMs', 'createdAt', 'updatedAt']) &&
+        isValidTournament(incoming());
+      allow update: if isValidId(tournamentId) && isAdmin() &&
+        isValidTournament(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().realMoneyEnabled == false &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'titleBn', 'period', 'prizeCredits', 'entryCredits', 'status', 'startsAtMs', 'endsAtMs', 'updatedAt']);
+      allow delete: if false;
+
+      match /entries/{userId} {
+        allow get: if isValidId(tournamentId) && isValidId(userId) && isSignedIn();
+        allow list: if isSignedIn();
+        allow create: if isValidId(tournamentId) && isValidId(userId) && isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'displayName', 'score', 'tradesCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'score', 'tradesCount', 'createdAt', 'updatedAt']) &&
+          isValidTournamentEntry(incoming());
+        allow update: if isValidId(tournamentId) && isValidId(userId) && isOwner(userId) &&
+          isValidTournamentEntry(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'score', 'tradesCount', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(notifId) && isSignedIn() &&
+        (incoming().userId == request.auth.uid || isAdmin()) &&
+        incoming().keys().hasAll(['userId', 'title', 'titleBn', 'message', 'messageBn', 'category', 'read', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'title', 'titleBn', 'message', 'messageBn', 'category', 'read', 'createdAt', 'updatedAt']) &&
+        isValidNotification(incoming());
+      allow update: if isValidId(notifId) && isOwner(existing().userId) &&
+        isValidNotification(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+      allow delete: if isValidId(notifId) && isOwner(existing().userId);
+    }
+
+    match /assets/{assetId} {
+      allow get: if isValidId(assetId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(assetId) && isAdmin() &&
+        incoming().keys().hasAll(['symbol', 'name', 'category', 'payoutPct', 'enabled', 'feedSource', 'minAmount', 'maxAmount', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['symbol', 'name', 'category', 'payoutPct', 'enabled', 'feedSource', 'minAmount', 'maxAmount', 'createdAt', 'updatedAt']) &&
+        isValidAsset(incoming());
+      allow update: if isValidId(assetId) && isAdmin() &&
+        isValidAsset(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().symbol == existing().symbol &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'payoutPct', 'enabled', 'feedSource', 'minAmount', 'maxAmount', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /admin_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn() && (settingId == 'global' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId) && isAdmin() &&
+        incoming().keys().hasAll(['realTradingEnabled', 'minDurationSeconds', 'defaultDemoBalance', 'serviceFeePct', 'subscriptionRevenueBdt', 'adRevenueBdt', 'sponsorshipRevenueBdt', 'maintenanceMode', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['realTradingEnabled', 'minDurationSeconds', 'defaultDemoBalance', 'serviceFeePct', 'subscriptionRevenueBdt', 'adRevenueBdt', 'sponsorshipRevenueBdt', 'maintenanceMode', 'createdAt', 'updatedAt']) &&
+        isValidAdminSettings(incoming());
+      allow update: if isValidId(settingId) && isAdmin() &&
+        isValidAdminSettings(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().realTradingEnabled == false &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['minDurationSeconds', 'defaultDemoBalance', 'serviceFeePct', 'subscriptionRevenueBdt', 'adRevenueBdt', 'sponsorshipRevenueBdt', 'maintenanceMode', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId) && isSignedIn() &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().keys().hasAll(['actorUid', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
+        incoming().keys().hasOnly(['actorUid', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
+        isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

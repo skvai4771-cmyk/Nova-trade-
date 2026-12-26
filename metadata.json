@@ -1,0 +1,6 @@
+{
+  "name": "NOVA TRADE",
+  "description": "Bilingual (English & Bangla) dark-theme binary options demo trading platform for Android with real-time charts, live trade tracking, leaderboard, tournaments, demo wallet, and role-based admin panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
